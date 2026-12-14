@@ -21,7 +21,7 @@ const isBrowser = () => typeof window !== 'undefined'
 const DEFAULT_API_BASE_URL =
   process.env.NODE_ENV === 'development'
     ? ''
-    : 'https://57l1rs8m-3000.eun1.devtunnels.ms'
+    : 'https://dev-referral.fendolgroup.com'
 
 export const API_BASE_URL: string = (
   process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_API_BASE_URL

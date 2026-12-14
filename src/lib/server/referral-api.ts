@@ -9,7 +9,7 @@ import {
 const REFERRAL_API_BASE = (
   process.env.REFERRAL_API_BASE_URL ||
   process.env.NEXT_PUBLIC_API_BASE_URL ||
-  'https://57l1rs8m-3000.eun1.devtunnels.ms'
+  'https://dev-referral.fendolgroup.com'
 ).replace(/\/+$/, '')
 
 const REFERRAL_SERVICE_KEY = (process.env.REFERRAL_SERVICE_KEY || '').trim()
