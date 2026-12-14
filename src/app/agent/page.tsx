@@ -17,11 +17,11 @@ import {
 } from 'lucide-react'
 import { getAgentOverview, type OverviewResponse } from '@/api/portal'
 import { useAgentSession } from '@/context/AgentSessionContext'
-import { ACTIVITY_CHART_SERIES, computeBalances, SAMPLE_REFERRALS } from '@/lib/fendol-data'
+import type { ChartRangeKey } from '@/lib/fendol-data'
 import { formatNgn } from '@/lib/validation'
 import { StatusBadge } from '@/components/StatusBadge'
 
-type RangeKey = keyof typeof ACTIVITY_CHART_SERIES
+type RangeKey = ChartRangeKey
 
 export default function AgentOverviewPage() {
   const { agent, isNewAgentView, setIsNewAgentView, flash } = useAgentSession()
@@ -40,26 +40,25 @@ export default function AgentOverviewPage() {
     return () => controller.abort()
   }, [range])
 
-  const fallbackBal = computeBalances()
   const balances = data?.balances ?? {
-    earned: fallbackBal.earned,
-    available: fallbackBal.available,
-    pending: fallbackBal.pending,
-    pendingCount: fallbackBal.pendingCount,
-    confirmedGross: fallbackBal.confirmedGross,
-    confirmedUnpaid: fallbackBal.confirmedUnpaid,
-    reversal: fallbackBal.reversal,
-    inFlight: fallbackBal.inFlight,
-    withdrawn: fallbackBal.withdrawn,
-    paidCount: 5,
+    earned: 0,
+    available: 0,
+    pending: 0,
+    pendingCount: 0,
+    confirmedGross: 0,
+    confirmedUnpaid: 0,
+    reversal: 0,
+    inFlight: 0,
+    withdrawn: 0,
+    paidCount: 0,
   }
   const series = data?.chart.series ?? {
-    caption: ACTIVITY_CHART_SERIES[range].caption,
-    labels: [...ACTIVITY_CHART_SERIES[range].labels],
-    online: [...ACTIVITY_CHART_SERIES[range].online],
-    walkin: [...ACTIVITY_CHART_SERIES[range].walkin],
+    caption: 'Referral activity',
+    labels: [],
+    online: [],
+    walkin: [],
   }
-  const recentReferrals = data?.recentReferrals ?? SAMPLE_REFERRALS.slice(0, 5)
+  const recentReferrals = data?.recentReferrals ?? []
   const windowOpen = (data?.windowMode ?? 'open') === 'open'
 
   const periodOn = series.online.reduce((a, b) => a + b, 0)

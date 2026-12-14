@@ -52,13 +52,7 @@ function SettingsContent() {
   const [newNum, setNewNum] = useState('')
   const [payoutPw, setPayoutPw] = useState('')
   const [payoutPwErr, setPayoutPwErr] = useState('')
-  const [otpStep, setOtpStep] = useState(false)
-  const [potp, setPotp] = useState('')
-  const [potpBad, setPotpBad] = useState(false)
-  const [acctHist, setAcctHist] = useState<AccountHistoryEntry[]>([
-    { t: 'GTBank (••••••4417) verified for payouts', when: 'Tue 3 Nov 2026' },
-    { t: 'Initial payout account added', when: 'Fri 4 Sep 2026' },
-  ])
+  const [acctHist, setAcctHist] = useState<AccountHistoryEntry[]>([])
 
   // Security state
   const [phoneVerified, setPhoneVerified] = useState(false)
@@ -66,16 +60,8 @@ function SettingsContent() {
   const [np, setNp] = useState('')
   const [np2, setNp2] = useState('')
   const [pwErr, setPwErr] = useState<{ cp?: string; np?: string; np2?: string }>({})
-  const [sessions, setSessions] = useState<DeviceSessionRecord[]>([
-    { id: 'current', dev: 'Chrome on Windows', where: 'Lagos, NG · Active now', current: true },
-    { id: 'android', dev: 'Chrome on Android', where: 'Lagos, NG · Yesterday', current: false },
-    { id: 'ipad', dev: 'Safari on iPad', where: 'Ibadan, NG · 11 Nov 2026', current: false },
-  ])
-  const [secLog, setSecLog] = useState<SecurityEventRecord[]>([
-    { t: 'Successful login (Chrome on Windows)', when: 'Today, 08:52', ref: 'SEC-9412' },
-    { t: 'Payout account verified', when: 'Tue 3 Nov 2026', ref: 'SEC-9104' },
-    { t: 'Account created', when: 'Wed 3 Jun 2026', ref: 'SEC-4012' },
-  ])
+  const [sessions, setSessions] = useState<DeviceSessionRecord[]>([])
+  const [secLog, setSecLog] = useState<SecurityEventRecord[]>([])
 
   // Notification preferences
   const [prefs, setPrefs] = useState<NotificationPrefs>({
@@ -128,27 +114,23 @@ function SettingsContent() {
     if (!lookupReady || !payoutPw) return
     setPayoutPwErr('')
 
-    if (!otpStep) {
-      try {
-        await updateBankDetails({
-          password: payoutPw,
-          bankName: newBank,
-          accountName: agent.fullname.toUpperCase(),
-          accountNumber: newNum,
-        })
-      } catch (err) {
-        if (err instanceof ApiError && err.code === 'INVALID_PASSWORD') {
-          setPayoutPwErr('That password isn’t correct.')
-          return
-        }
+    try {
+      await updateBankDetails({
+        password: payoutPw,
+        bankName: newBank,
+        accountName: agent.fullname.toUpperCase(),
+        accountNumber: newNum,
+      })
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'INVALID_PASSWORD') {
+        setPayoutPwErr('That password isn’t correct.')
+        flash('Incorrect password', 'Please enter your current password to save payout details.', 'err')
+        return
       }
-      setOtpStep(true)
-      return
-    }
-
-    if (potp !== '482915') {
-      setPotpBad(true)
-      return
+      if (err instanceof ApiError) {
+        flash('Could not update payout account', err.message, 'err')
+        return
+      }
     }
 
     try {
@@ -162,10 +144,8 @@ function SettingsContent() {
       setAcctHist(res.acctHistory)
       setSecLog(res.secLog)
       setEditingPayout(false)
-      setOtpStep(false)
       setNewNum('')
       setPayoutPw('')
-      setPotp('')
       flash(
         'Payout account updated',
         `${res.payoutAccount.bankName} (${res.payoutAccount.accountNumberMasked}) is pending verification.`
@@ -525,39 +505,12 @@ function SettingsContent() {
                     </span>
                   </div>
 
-                  {otpStep ? (
-                    <div className="flex flex-col gap-1.5 bg-white border border-[#EDCFB6] rounded-[12px] p-3.5">
-                      <label htmlFor="pay-otp" className="text-[14px] font-semibold">
-                        Enter the 6-digit code sent to +234 803 ••• 7765
-                      </label>
-                      <input
-                        id="pay-otp"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={potp}
-                        onChange={(e) => {
-                          setPotp(e.target.value.replace(/\D/g, '').slice(0, 6))
-                          setPotpBad(false)
-                        }}
-                        className="h-[46px] border border-[#D2D5DA] rounded-[10px] px-3 text-[20px] tracking-[0.35em] font-mono-code max-w-[220px]"
-                      />
-                      {potpBad ? (
-                        <span className="text-[13px] font-semibold text-[#A1281C]">
-                          That code isn’t right.
-                        </span>
-                      ) : null}
-                      <span className="text-[12px] text-[#5C5C5C]">Verification code: 482915</span>
-                    </div>
-                  ) : null}
-
                   <div className="flex justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         setEditingPayout(false)
-                        setOtpStep(false)
                         setPayoutPw('')
-                        setPotp('')
                       }}
                       className="h-11 px-4 rounded-[10px] border border-[#D2D5DA] bg-white text-[14px] font-bold cursor-pointer"
                     >
@@ -569,7 +522,7 @@ function SettingsContent() {
                       onClick={() => void handleSavePayout()}
                       className="h-11 px-5 rounded-[10px] border-0 bg-[#A15A20] hover:bg-[#84481A] disabled:bg-[#D2D5DA] text-white text-[14px] font-bold cursor-pointer"
                     >
-                      {otpStep ? 'Verify & save account' : 'Continue'}
+                      Save payout account
                     </button>
                   </div>
                 </div>

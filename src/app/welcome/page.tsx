@@ -4,7 +4,6 @@ import React, { useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Check } from 'lucide-react'
 import { useAgentSession } from '@/context/AgentSessionContext'
-import { ToastHost } from '@/components/ToastHost'
 
 export default function WelcomePage() {
   const { agent, flash } = useAgentSession()
@@ -203,7 +202,6 @@ export default function WelcomePage() {
           </ol>
         </section>
       </main>
-      <ToastHost />
     </div>
   )
 }

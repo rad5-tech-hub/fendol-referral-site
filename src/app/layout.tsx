@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Bricolage_Grotesque, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google'
 import { AgentSessionProvider } from '@/context/AgentSessionContext'
+import { ToastHost } from '@/components/ToastHost'
 import './globals.css'
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -41,7 +42,10 @@ export default function RootLayout({
       className={`${plusJakartaSans.variable} ${bricolageGrotesque.variable} ${jetbrainsMono.variable}`}
     >
       <body className="antialiased">
-        <AgentSessionProvider>{children}</AgentSessionProvider>
+        <AgentSessionProvider>
+          {children}
+          <ToastHost />
+        </AgentSessionProvider>
       </body>
     </html>
   )

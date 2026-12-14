@@ -3,12 +3,11 @@
 import React, { Suspense, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { AlertCircle, Check, ChevronLeft, Eye, EyeOff, Loader2, Mail } from 'lucide-react'
+import { Check, ChevronLeft, Eye, EyeOff, Loader2, Mail } from 'lucide-react'
 import { forgotPassword, login } from '@/api/auth'
 import { savePendingOtpVerification } from '@/api/authFlow'
-import { ApiError, saveAuthSession } from '@/api/client'
+import { ApiError } from '@/api/client'
 import { useAgentSession } from '@/context/AgentSessionContext'
-import { DEFAULT_AGENT } from '@/lib/fendol-data'
 import {
   formatNigerianPhone,
   getPasswordMeterColor,
@@ -24,7 +23,7 @@ function LoginContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const nextPath = searchParams.get('next') || '/agent'
-  const { setIsNewAgentView } = useAgentSession()
+  const { setIsNewAgentView, flash } = useAgentSession()
 
   const [mode, setMode] = useState<AuthMode>('login')
   const [id, setId] = useState('')
@@ -33,7 +32,6 @@ function LoginContent() {
   const [remember, setRemember] = useState(false)
   const [errs, setErrs] = useState<{ id?: string; pw?: string }>({})
   const [badLogin, setBadLogin] = useState(false)
-  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   // Recovery state
@@ -69,7 +67,6 @@ function LoginContent() {
     setBusy(true)
     setErrs({})
     setBadLogin(false)
-    setUnverifiedEmail(null)
 
     try {
       await login({ email: v, password: pw })
@@ -77,6 +74,7 @@ function LoginContent() {
       setBusy(false)
       setMode('signedin')
       setPw('')
+      flash('Logged in', 'Welcome back to FENDOL Refer & Earn.', 'ok')
     } catch (err) {
       if (
         err instanceof ApiError &&
@@ -85,46 +83,43 @@ function LoginContent() {
           /verif/i.test(err.message))
       ) {
         setBusy(false)
-        setUnverifiedEmail(isValidEmail(v) ? v.toLowerCase() : '')
         setPw('')
+        const targetEmail = isValidEmail(v) ? v.toLowerCase() : ''
+        flash(
+          'Email not verified yet',
+          'Verify your email with the 6-digit code sent to your inbox before logging in.',
+          'info',
+          targetEmail
+            ? {
+                label: 'Enter verification code →',
+                onClick: () => {
+                  savePendingOtpVerification(targetEmail)
+                  router.push('/register')
+                },
+              }
+            : undefined
+        )
         return
       }
       if (err instanceof ApiError && err.code === 'INVALID_CREDENTIALS') {
         setBusy(false)
         setBadLogin(true)
         setPw('')
+        flash(
+          'Those details don’t match an agent account',
+          'Check your email or phone number and password, or reset your password.',
+          'err'
+        )
         return
       }
-      // Demo credential fallback when backend is unreachable
-      const known =
-        v.toLowerCase() === 'chioma.adeyemi@gmail.com' ||
-        normalizeNigerianPhone(v) === '8034127765'
-      if (known && pw === 'Fendol#2026') {
-        saveAuthSession(
-          {
-            accessToken: 'demo-session-token',
-            refreshToken: 'demo-refresh-token',
-            refreshTokenExpiresAt: new Date(Date.now() + 30 * 864e5).toISOString(),
-            agent: {
-              agentId: DEFAULT_AGENT.agentId,
-              fullname: DEFAULT_AGENT.fullname,
-              email: DEFAULT_AGENT.email,
-              phoneNumber: `+234${DEFAULT_AGENT.phoneNumber.replace(/\s+/g, '')}`,
-              referralCode: DEFAULT_AGENT.referralCode,
-              referralLink: `https://${DEFAULT_AGENT.referralLink}`,
-            },
-          },
-          remember
-        )
-        setIsNewAgentView(false)
-        setBusy(false)
-        setMode('signedin')
-        setPw('')
-      } else {
-        setBusy(false)
-        setBadLogin(true)
-        setPw('')
-      }
+      setBusy(false)
+      setBadLogin(true)
+      setPw('')
+      flash(
+        'Unable to log in',
+        err instanceof ApiError ? err.message : 'Check your credentials and connection, then try again.',
+        'err'
+      )
     }
   }
 
@@ -199,51 +194,6 @@ function LoginContent() {
                   Log in with your email address or phone number.
                 </p>
               </div>
-
-              {unverifiedEmail !== null ? (
-                <div
-                  role="alert"
-                  className="flex gap-3 bg-[#FCF6F1] border border-[#E0AE86] rounded-[12px] px-3.5 py-3 animate-fds-up"
-                >
-                  <Mail className="w-5 h-5 text-[#A15A20] shrink-0 mt-0.5" />
-                  <div className="flex flex-col gap-1.5">
-                    <b className="text-[14px] text-[#512728]">Email not verified yet</b>
-                    <span className="text-[13px] leading-[1.5] text-[#3A3A3A]">
-                      Please verify your email address with the 6-digit code we sent you before
-                      logging in.
-                    </span>
-                    {unverifiedEmail ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          savePendingOtpVerification(unverifiedEmail)
-                          router.push('/register')
-                        }}
-                        className="self-start border-0 bg-transparent p-0 text-[13px] font-bold text-[#A15A20] hover:text-[#84481A] underline cursor-pointer"
-                      >
-                        Enter verification code →
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-
-              {badLogin ? (
-                <div
-                  role="alert"
-                  className="flex gap-3 bg-[#FDECEA] border border-[#F1C2BC] rounded-[12px] px-3.5 py-3 animate-fds-up"
-                >
-                  <AlertCircle className="w-5 h-5 text-[#A1281C] shrink-0 mt-0.5" />
-                  <div className="flex flex-col gap-0.5">
-                    <b className="text-[14px] text-[#A1281C]">
-                      Those details don’t match an agent account
-                    </b>
-                    <span className="text-[13px] leading-[1.5] text-[#3A3A3A]">
-                      Check your email or phone number and password, or reset your password.
-                    </span>
-                  </div>
-                </div>
-              ) : null}
 
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="login-id" className="text-[14px] font-semibold">
@@ -358,12 +308,6 @@ function LoginContent() {
                 {busy ? <Loader2 className="w-[18px] h-[18px] animate-spin" /> : null}
                 {busy ? 'Logging in…' : 'Log in'}
               </button>
-
-              <p className="m-0 text-[12px] text-[#5C5C5C] text-center">
-                Demo account: <span className="font-mono-code">chioma.adeyemi@gmail.com</span> or{' '}
-                <span className="font-mono-code">803 412 7765</span> · password{' '}
-                <span className="font-mono-code">Fendol#2026</span>
-              </p>
 
               <div className="flex items-center gap-3 text-[13px] text-[#5C5C5C]">
                 <span className="flex-1 h-px bg-[#E5E7EB]" />
@@ -555,15 +499,14 @@ function LoginContent() {
                 />
                 {otpBad ? (
                   <span className="text-[13px] font-semibold text-[#A1281C]">
-                    That code isn’t right. Check the SMS and try again.
+                    Enter a valid 6-digit verification code.
                   </span>
                 ) : null}
-                <span className="text-[12px] text-[#5C5C5C]">Demo code: 482915</span>
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  if (otp === '482915') {
+                  if (otp.length === 6) {
                     setNp1('')
                     setNp2('')
                     setNpErr({})

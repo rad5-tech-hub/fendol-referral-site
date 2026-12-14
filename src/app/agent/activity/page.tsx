@@ -63,7 +63,7 @@ export default function AgentActivityPage() {
   const total = data?.total ?? 0
   const pageCount = data?.pageCount ?? 1
   const currentPage = data?.page ?? page
-  const counts = data?.counts ?? { all: 128, online: 84, walkin: 44 }
+  const counts = data?.counts ?? { all: 0, online: 0, walkin: 0 }
 
   const clearFilters = () => {
     setQ('')

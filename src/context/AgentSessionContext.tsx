@@ -4,12 +4,18 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { getBankDetails } from '@/api/account'
 import { clearAuthSession, getStoredAuthSession, subscribeAuthSession } from '@/api/client'
 import { getAgentNotifications, getAgentSettings, markNotificationsReadApi } from '@/api/portal'
-import { DEFAULT_AGENT, type AgentProfile } from '@/lib/fendol-data'
+import { EMPTY_AGENT, type AgentProfile } from '@/lib/fendol-data'
+
+export interface ToastAction {
+  label: string
+  onClick: () => void
+}
 
 export interface ToastMessage {
   title: string
   body?: string
   kind?: 'ok' | 'err' | 'info'
+  action?: ToastAction
 }
 
 export interface PayoutAccountState {
@@ -34,7 +40,8 @@ interface AgentSessionContextValue {
   markNotificationRead: (id: string) => Promise<void>
   markAllNotificationsRead: () => Promise<void>
   toast: ToastMessage | null
-  flash: (title: string, body?: string, kind?: 'ok' | 'err' | 'info') => void
+  flash: (title: string, body?: string, kind?: 'ok' | 'err' | 'info', action?: ToastAction) => void
+  dismissToast: () => void
   signOut: () => void
 }
 
@@ -48,26 +55,34 @@ function initialsFromName(name: string): string {
 }
 
 export function AgentSessionProvider({ children }: { children: React.ReactNode }) {
-  const [agent, setAgent] = useState<AgentProfile>(DEFAULT_AGENT)
+  const [agent, setAgent] = useState<AgentProfile>(EMPTY_AGENT)
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false)
   const [authReady, setAuthReady] = useState<boolean>(false)
   const [isNewAgentView, setIsNewAgentView] = useState<boolean>(false)
   const [payoutAccount, setPayoutAccount] = useState<PayoutAccountState>({
-    bankName: 'GTBank',
-    accountName: 'Chioma Adeyemi',
-    accountNumberMasked: '••••••4417',
-    status: 'Verified',
+    bankName: '',
+    accountName: '',
+    accountNumberMasked: '',
+    status: 'Pending verification',
   })
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>([])
-  const [serverUnreadCount, setServerUnreadCount] = useState<number>(3)
+  const [serverUnreadCount, setServerUnreadCount] = useState<number>(0)
   const [toast, setToast] = useState<ToastMessage | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const flash = useCallback((title: string, body?: string, kind: 'ok' | 'err' | 'info' = 'ok') => {
-    setToast({ title, body, kind })
+  const dismissToast = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(() => setToast(null), 3200)
+    setToast(null)
   }, [])
+
+  const flash = useCallback(
+    (title: string, body?: string, kind: 'ok' | 'err' | 'info' = 'ok', action?: ToastAction) => {
+      setToast({ title, body, kind, action })
+      if (timerRef.current) clearTimeout(timerRef.current)
+      timerRef.current = setTimeout(() => setToast(null), action ? 7000 : 4000)
+    },
+    []
+  )
 
   const refreshUnreadCount = useCallback(async () => {
     try {
@@ -141,7 +156,7 @@ export function AgentSessionProvider({ children }: { children: React.ReactNode }
           if (bankRes.bankDetails.bankName && bankRes.bankDetails.accountNumber) {
             setPayoutAccount({
               bankName: bankRes.bankDetails.bankName,
-              accountName: bankRes.bankDetails.accountName || stored.agent?.fullname || DEFAULT_AGENT.fullname,
+              accountName: bankRes.bankDetails.accountName || stored.agent?.fullname || '',
               accountNumberMasked: `••••••${bankRes.bankDetails.accountNumber.slice(-4)}`,
               status: 'Verified',
             })
@@ -199,7 +214,7 @@ export function AgentSessionProvider({ children }: { children: React.ReactNode }
     }
   }, [flash])
 
-  const unreadCount = isNewAgentView ? 1 : serverUnreadCount
+  const unreadCount = serverUnreadCount
 
   const signOut = useCallback(() => {
     clearAuthSession()
@@ -224,6 +239,7 @@ export function AgentSessionProvider({ children }: { children: React.ReactNode }
       markAllNotificationsRead,
       toast,
       flash,
+      dismissToast,
       signOut,
     }),
     [
@@ -240,6 +256,7 @@ export function AgentSessionProvider({ children }: { children: React.ReactNode }
       markAllNotificationsRead,
       toast,
       flash,
+      dismissToast,
       signOut,
     ]
   )

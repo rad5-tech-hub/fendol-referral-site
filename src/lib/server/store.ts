@@ -1,12 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  DEFAULT_AGENT,
-  EARLIER_RECORDS,
-  SAMPLE_NOTIFICATIONS,
-  SAMPLE_REFERRALS,
-  SAMPLE_REVERSALS,
-  SAMPLE_WITHDRAWALS,
+  EMPTY_AGENT,
   type AgentNotification,
   type AgentProfile,
   type ReferralRecord,
@@ -67,28 +62,17 @@ const DATA_FILE = path.join(process.cwd(), '.fendol-portal-state.json')
 
 function createInitialState(): PersistedPortalState {
   return {
-    agent: { ...DEFAULT_AGENT },
+    agent: { ...EMPTY_AGENT },
     payoutAccount: {
-      bankName: 'GTBank',
-      accountName: 'Chioma Adeyemi',
-      accountNumberMasked: '••••••4417',
-      status: 'Verified',
+      bankName: '',
+      accountName: '',
+      accountNumberMasked: '',
+      status: 'Pending verification',
     },
-    acctHistory: [
-      { t: 'GTBank (••••••4417) verified for payouts', when: 'Tue 3 Nov 2026' },
-      { t: 'Initial payout account added', when: 'Fri 4 Sep 2026' },
-    ],
+    acctHistory: [],
     phoneVerified: false,
-    sessions: [
-      { id: 'current', dev: 'Chrome on Windows', where: 'Lagos, NG · Active now', current: true },
-      { id: 'android', dev: 'Chrome on Android', where: 'Lagos, NG · Yesterday', current: false },
-      { id: 'ipad', dev: 'Safari on iPad', where: 'Ibadan, NG · 11 Nov 2026', current: false },
-    ],
-    secLog: [
-      { t: 'Successful login (Chrome on Windows)', when: 'Today, 08:52', ref: 'SEC-9412' },
-      { t: 'Payout account verified', when: 'Tue 3 Nov 2026', ref: 'SEC-9104' },
-      { t: 'Account created', when: 'Wed 3 Jun 2026', ref: 'SEC-4012' },
-    ],
+    sessions: [],
+    secLog: [],
     prefs: {
       ref: [true, true, false],
       conf: [true, true, false],
@@ -96,10 +80,10 @@ function createInitialState(): PersistedPortalState {
       news: [true, false, false],
     },
     windowMode: 'open',
-    referrals: [...SAMPLE_REFERRALS],
-    withdrawals: [...SAMPLE_WITHDRAWALS],
-    reversals: [...SAMPLE_REVERSALS],
-    notifications: [...SAMPLE_NOTIFICATIONS],
+    referrals: [],
+    withdrawals: [],
+    reversals: [],
+    notifications: [],
     readNotificationIds: [],
   }
 }
@@ -114,9 +98,7 @@ export function readPortalState(): PersistedPortalState {
   } catch {
     // Fall back to fresh initial state if file is unreadable
   }
-  const initial = createInitialState()
-  writePortalState(initial)
-  return initial
+  return createInitialState()
 }
 
 export function writePortalState(state: PersistedPortalState): void {
@@ -138,18 +120,10 @@ export function computeServerBalances(state: PersistedPortalState) {
   )
 
   const pending = sum(pendingRecs.map((r) => r.comm))
-  const confirmedGross = sum(confRecs.map((r) => r.comm)) + EARLIER_RECORDS.confirmed.amount
+  const confirmedGross = sum(confRecs.map((r) => r.comm))
   const reversal = sum(state.reversals.map((x) => x.amount))
-  const paidComm = sum(paidRecs.map((r) => r.comm)) + EARLIER_RECORDS.paid.amount
+  const paidComm = sum(paidRecs.map((r) => r.comm))
 
-  const baselinePaidRefs = new Set(
-    SAMPLE_WITHDRAWALS.filter((w) => w.status === 'Paid').map((w) => w.ref)
-  )
-  const newlyPaid = sum(
-    state.withdrawals
-      .filter((w) => w.status === 'Paid' && !baselinePaidRefs.has(w.ref))
-      .map((w) => w.amt)
-  )
   const inFlight = sum(
     state.withdrawals
       .filter((w) => w.status === 'Pending' || w.status === 'Approved')
@@ -159,10 +133,10 @@ export function computeServerBalances(state: PersistedPortalState) {
     state.withdrawals.filter((w) => w.status === 'Paid').map((w) => w.amt)
   )
 
-  const confirmedUnpaid = Math.max(0, confirmedGross - newlyPaid)
+  const confirmedUnpaid = Math.max(0, confirmedGross - paidWdr)
   const available = Math.max(0, confirmedUnpaid - reversal - inFlight)
   const withdrawn = paidWdr
-  const earned = pending + confirmedUnpaid + paidComm + newlyPaid - reversal
+  const earned = pending + confirmedUnpaid + paidComm + paidWdr - reversal
 
   return {
     pending,
@@ -177,21 +151,28 @@ export function computeServerBalances(state: PersistedPortalState) {
     paidWdr,
     earned,
     check: {
-      settled: paidComm + newlyPaid === paidWdr,
+      settled: paidComm === paidWdr,
       identity: earned === pending + available + inFlight + withdrawn,
     },
     trace: {
       pendingRecs,
       confRecs,
       paidRecs,
-      earlier: EARLIER_RECORDS,
+      earlier: {
+        confirmed: { count: 0, amount: 0 },
+        paid: { count: 0, amount: 0 },
+      },
       paidWdrs: state.withdrawals.filter((w) => w.status === 'Paid'),
     },
   }
 }
 
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
 export function formatTodayShort(): string {
-  return 'Tue 17 Nov 2026'
+  const now = new Date()
+  return `${DAYS[now.getDay()]} ${now.getDate()} ${MONTHS[now.getMonth()]} ${now.getFullYear()}`
 }
 
 export function getUnreadCount(state: PersistedPortalState): number {
@@ -207,18 +188,19 @@ export function updateWithdrawalStatusInState(
 ): WithdrawalRecord | null {
   const target = state.withdrawals.find((w) => w.ref === ref)
   if (!target) return null
+  const today = formatTodayShort()
   target.status = nextStatus
   if (nextStatus === 'Approved') {
-    target.approved = 'Wed 18 Nov 2026'
-    target.proc = 'Queued for Fri 20 Nov 2026'
+    target.approved = today
+    target.proc = 'Approved · queued for payout'
     target.note = 'Approved by FENDOL Finance. Transfer queued.'
   } else if (nextStatus === 'Paid') {
-    const payRef = target.payRef || `TRF-2611-${Math.floor(10000 + Math.random() * 89999)}`
+    const payRef = target.payRef || `TRF-${Date.now().toString().slice(-6)}`
     target.payRef = payRef
-    target.proc = 'Fri 20 Nov 2026'
+    target.proc = today
     target.note = `Transfer ref ${payRef}`
   } else if (nextStatus === 'Rejected') {
-    target.proc = 'Wed 18 Nov 2026'
+    target.proc = today
     target.note = `Rejected by Finance. ₦${target.amt.toLocaleString('en-US', {
       minimumFractionDigits: 2,
     })} returned to your available balance.`

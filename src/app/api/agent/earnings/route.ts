@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { COMMISSION_LADDER, MONTHLY_EARNINGS } from '@/lib/fendol-data'
+import { buildEmptyMonthly, COMMISSION_LADDER } from '@/lib/fendol-data'
 import { loadLiveAgentData } from '@/lib/server/referral-api'
 import { computeServerBalances, readPortalState } from '@/lib/server/store'
 import { formatNgn, purchaseLabel } from '@/lib/validation'
@@ -131,7 +131,7 @@ export async function GET(request: NextRequest) {
       paidWdrs: B.trace.paidWdrs,
       paidCommissionCount: B.trace.paidRecs.length + B.trace.earlier.paid.count,
     },
-    monthly: MONTHLY_EARNINGS,
+    monthly: buildEmptyMonthly(),
     ladder: COMMISSION_LADDER,
     ledger: {
       items,

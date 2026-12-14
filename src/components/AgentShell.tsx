@@ -22,7 +22,6 @@ import {
   X,
 } from 'lucide-react'
 import { useAgentSession } from '@/context/AgentSessionContext'
-import { ToastHost } from './ToastHost'
 
 const NAV_ITEMS = [
   { key: 'overview', label: 'Overview', href: '/agent', Icon: Home },
@@ -491,8 +490,6 @@ export function AgentShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       ) : null}
-
-      <ToastHost />
     </div>
   )
 }

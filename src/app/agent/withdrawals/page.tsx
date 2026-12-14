@@ -12,11 +12,9 @@ import {
   type WithdrawalsResponse,
 } from '@/api/portal'
 import { useAgentSession } from '@/context/AgentSessionContext'
-import {
-  computeBalances,
-  SAMPLE_WITHDRAWALS,
-  type WithdrawalRecord,
-  type WithdrawalStatus,
+import type {
+  WithdrawalRecord,
+  WithdrawalStatus,
 } from '@/lib/fendol-data'
 import { formatNgn } from '@/lib/validation'
 import { StatusBadge } from '@/components/StatusBadge'
@@ -27,7 +25,7 @@ const MAX_WITHDRAWAL = 250000
 export default function AgentWithdrawalsPage() {
   const { payoutAccount, flash, refreshUnreadCount } = useAgentSession()
   const [data, setData] = useState<WithdrawalsResponse | null>(null)
-  const [amtStr, setAmtStr] = useState('25,000.00')
+  const [amtStr, setAmtStr] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [ack, setAck] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -47,17 +45,16 @@ export default function AgentWithdrawalsPage() {
     return () => controller.abort()
   }, [])
 
-  const fb = computeBalances()
   const B = data?.balances ?? {
-    available: fb.available,
-    pending: fb.pending,
-    confirmedUnpaid: fb.confirmedUnpaid,
-    reversal: fb.reversal,
-    inFlight: fb.inFlight,
-    withdrawn: fb.withdrawn,
+    available: 0,
+    pending: 0,
+    confirmedUnpaid: 0,
+    reversal: 0,
+    inFlight: 0,
+    withdrawn: 0,
   }
   const windowMode = data?.windowMode ?? 'open'
-  const history = data?.history ?? SAMPLE_WITHDRAWALS
+  const history = data?.history ?? []
   const account = data?.payoutAccount ?? payoutAccount
   const closed = windowMode === 'closed'
 

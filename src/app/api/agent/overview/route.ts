@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { ACTIVITY_CHART_SERIES } from '@/lib/fendol-data'
+import type { ChartRangeKey } from '@/lib/fendol-data'
 import { buildLiveChartSeries, loadLiveAgentData } from '@/lib/server/referral-api'
 import { computeServerBalances, getUnreadCount, readPortalState } from '@/lib/server/store'
 
-type RangeKey = keyof typeof ACTIVITY_CHART_SERIES
+const VALID_RANGES: ChartRangeKey[] = ['7d', '30d', '3m', 'all', 'custom']
 
 export async function GET(request: NextRequest) {
   const state = readPortalState()
-  const rangeParam = (request.nextUrl.searchParams.get('range') || '3m') as RangeKey
-  const range: RangeKey = rangeParam in ACTIVITY_CHART_SERIES ? rangeParam : '3m'
+  const rangeParam = (request.nextUrl.searchParams.get('range') || '3m') as ChartRangeKey
+  const range: ChartRangeKey = VALID_RANGES.includes(rangeParam) ? rangeParam : '3m'
 
   const live = await loadLiveAgentData(request)
   if (live) {
@@ -27,6 +27,10 @@ export async function GET(request: NextRequest) {
   }
 
   const balances = computeServerBalances(state)
+  const confirmedCount = state.referrals.filter((r) => r.status === 'Confirmed').length
+  const paidCount = state.referrals.filter((r) => r.status === 'Paid').length
+  const onlineCount = state.referrals.filter((r) => r.ch === 'Online').length
+  const walkinCount = state.referrals.filter((r) => r.ch === 'Walk-in').length
 
   return NextResponse.json({
     agent: state.agent,
@@ -46,16 +50,16 @@ export async function GET(request: NextRequest) {
     },
     chart: {
       range,
-      series: ACTIVITY_CHART_SERIES[range],
+      series: buildLiveChartSeries(state.referrals, range),
     },
     performance: {
-      totalReferrals: 128,
-      successful: 114,
-      confirmed: 22,
-      paid: 92,
+      totalReferrals: state.referrals.length,
+      successful: confirmedCount + paidCount,
+      confirmed: confirmedCount,
+      paid: paidCount,
       pending: balances.pendingCount,
-      online: 84,
-      walkin: 44,
+      online: onlineCount,
+      walkin: walkinCount,
     },
     recentReferrals: state.referrals.slice(0, 5),
   })

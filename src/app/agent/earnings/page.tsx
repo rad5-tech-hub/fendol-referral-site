@@ -6,10 +6,8 @@ import { Check, ChevronDown, ChevronRight, Download, Search, Undo2 } from 'lucid
 import { getAgentEarnings, type EarningsResponse } from '@/api/portal'
 import { useAgentSession } from '@/context/AgentSessionContext'
 import {
+  buildEmptyMonthly,
   COMMISSION_LADDER,
-  computeBalances,
-  MONTHLY_EARNINGS,
-  SAMPLE_REVERSALS,
   type CommissionStatus,
 } from '@/lib/fendol-data'
 import { formatNgn, purchaseLabel } from '@/lib/validation'
@@ -34,28 +32,27 @@ export default function AgentEarningsPage() {
     return () => controller.abort()
   }, [q, dateF, statusF, page])
 
-  const fb = computeBalances()
   const B = data?.balances ?? {
-    earned: fb.earned,
-    available: fb.available,
-    pending: fb.pending,
-    pendingCount: fb.pendingCount,
-    confirmedGross: fb.confirmedGross,
-    confirmedUnpaid: fb.confirmedUnpaid,
-    reversal: fb.reversal,
-    inFlight: fb.inFlight,
-    withdrawn: fb.withdrawn,
+    earned: 0,
+    available: 0,
+    pending: 0,
+    pendingCount: 0,
+    confirmedGross: 0,
+    confirmedUnpaid: 0,
+    reversal: 0,
+    inFlight: 0,
+    withdrawn: 0,
     balanced: true,
   }
   const trace = data?.trace ?? {
-    pendingRecs: fb.trace.pendingRecs,
-    confRecs: fb.trace.confRecs,
-    earlierConfirmed: fb.trace.earlier.confirmed,
-    reversals: SAMPLE_REVERSALS,
-    paidWdrs: fb.trace.paidWdrs,
-    paidCommissionCount: fb.trace.paidRecs.length + fb.trace.earlier.paid.count,
+    pendingRecs: [],
+    confRecs: [],
+    earlierConfirmed: { count: 0, amount: 0 },
+    reversals: [],
+    paidWdrs: [],
+    paidCommissionCount: 0,
   }
-  const monthly = data?.monthly ?? [...MONTHLY_EARNINGS]
+  const monthly = data?.monthly ?? buildEmptyMonthly()
   const ladder = data?.ladder ?? [...COMMISSION_LADDER]
   const visibleRows = data?.ledger.items ?? []
   const totalRecords = data?.ledger.total ?? 0

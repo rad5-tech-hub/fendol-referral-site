@@ -41,7 +41,7 @@ interface FormErrors {
 }
 
 export default function RegisterPage() {
-  const { updateAgentProfile, setIsNewAgentView } = useAgentSession()
+  const { updateAgentProfile, setIsNewAgentView, flash } = useAgentSession()
 
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -53,13 +53,10 @@ export default function RegisterPage() {
   const [showPw2, setShowPw2] = useState(false)
 
   const [errors, setErrors] = useState<FormErrors>({})
-  const [banner, setBanner] = useState<'email' | 'phone' | null>(null)
-  const [serverError, setServerError] = useState('')
   const [status, setStatus] = useState<'idle' | 'loading' | 'verify_otp' | 'verifying' | 'success'>('idle')
   const [pendingEmail, setPendingEmail] = useState('')
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', ''])
-  const [otpError, setOtpError] = useState('')
-  const [otpInfo, setOtpInfo] = useState('')
+  const [otpHasError, setOtpHasError] = useState(false)
   const [resending, setResending] = useState(false)
   const [resendCooldown, setResendCooldown] = useState(0)
   const [autoSignedIn, setAutoSignedIn] = useState(false)
@@ -93,9 +90,6 @@ export default function RegisterPage() {
       delete next[field]
       return next
     })
-    if ((field === 'email' && banner === 'email') || (field === 'phone' && banner === 'phone')) {
-      setBanner(null)
-    }
   }
 
   const validate = (): FormErrors => {
@@ -134,8 +128,6 @@ export default function RegisterPage() {
 
     setStatus('loading')
     setErrors({})
-    setBanner(null)
-    setServerError('')
 
     const norm = normalizeNigerianPhone(phone) || phone.replace(/\D/g, '')
     const formattedPhone = `+234${norm}`
@@ -152,21 +144,27 @@ export default function RegisterPage() {
       savePendingOtpVerification(targetEmail)
       setPendingEmail(targetEmail)
       setOtpDigits(['', '', '', '', '', ''])
-      setOtpError('')
-      setOtpInfo('')
+      setOtpHasError(false)
       setResendCooldown(60)
       setStatus('verify_otp')
+      flash('Verification code sent', `We sent a 6-digit code to ${targetEmail}.`, 'ok')
       setTimeout(() => otpRefs.current[0]?.focus(), 50)
     } catch (err) {
       setStatus('idle')
       if (err instanceof ApiError) {
         if (err.code === 'AGENT_EXISTS') {
           const isPhoneConflict = err.message.toLowerCase().includes('phone')
-          setBanner(isPhoneConflict ? 'phone' : 'email')
           setErrors(
             isPhoneConflict
               ? { phone: 'An agent account already uses this phone number.' }
               : { email: 'An agent account already uses this email.' }
+          )
+          flash(
+            isPhoneConflict
+              ? 'This phone number is already registered'
+              : 'This email is already registered',
+            'Each person can have one agent account. Log in instead.',
+            'err'
           )
           return
         }
@@ -181,10 +179,18 @@ export default function RegisterPage() {
           setErrors(mapped)
           return
         }
-        setServerError(err.message || 'Could not create your account. Please try again.')
+        flash(
+          'Unable to create account',
+          err.message || 'Could not create your account. Please try again.',
+          'err'
+        )
         return
       }
-      setServerError('Something went wrong while creating your account. Please try again.')
+      flash(
+        'Unable to create account',
+        'Something went wrong while creating your account. Please try again.',
+        'err'
+      )
     }
   }
 
@@ -199,7 +205,7 @@ export default function RegisterPage() {
         next[i] = cleaned[i] || ''
       }
       setOtpDigits(next)
-      setOtpError('')
+      setOtpHasError(false)
       const nextFocus = Math.min(cleaned.length, 5)
       otpRefs.current[nextFocus]?.focus()
       return
@@ -208,7 +214,7 @@ export default function RegisterPage() {
     const next = [...otpDigits]
     next[index] = cleaned.slice(-1)
     setOtpDigits(next)
-    setOtpError('')
+    setOtpHasError(false)
     if (cleaned && index < 5) {
       otpRefs.current[index + 1]?.focus()
     }
@@ -230,7 +236,7 @@ export default function RegisterPage() {
     if (!digits) return
     const next = Array.from({ length: 6 }, (_, i) => digits[i] || '')
     setOtpDigits(next)
-    setOtpError('')
+    setOtpHasError(false)
     otpRefs.current[Math.min(digits.length, 5)]?.focus()
   }
 
@@ -240,13 +246,13 @@ export default function RegisterPage() {
 
     const code = otpDigits.join('')
     if (code.length !== 6) {
-      setOtpError('Enter all 6 digits from your verification email.')
+      setOtpHasError(true)
+      flash('Incomplete code', 'Enter all 6 digits from your verification email.', 'err')
       return
     }
 
     setStatus('verifying')
-    setOtpError('')
-    setOtpInfo('')
+    setOtpHasError(false)
 
     try {
       const verifyRes = await verifyEmailOtp({ email: pendingEmail, otp: code })
@@ -292,56 +298,61 @@ export default function RegisterPage() {
       setAutoSignedIn(signedIn)
       setIsNewAgentView(true)
       setStatus('success')
+      flash('Email verified', 'Your FENDOL agent account is now active.', 'ok')
     } catch (err) {
       setStatus('verify_otp')
+      setOtpHasError(true)
       if (err instanceof ApiError) {
         if (err.code === 'INVALID_OTP') {
-          setOtpError('That verification code is invalid. Check your email and try again.')
+          flash('Invalid verification code', 'Check your email and try again.', 'err')
           setOtpDigits(['', '', '', '', '', ''])
           setTimeout(() => otpRefs.current[0]?.focus(), 50)
           return
         }
         if (err.code === 'OTP_EXPIRED') {
-          setOtpError('This verification code has expired. Request a new code below.')
+          flash('Code expired', 'Request a new verification code below.', 'err')
           return
         }
         if (err.code === 'MAX_ATTEMPTS_EXCEEDED') {
-          setOtpError('Too many incorrect attempts. Request a new verification code below.')
+          flash('Too many attempts', 'Request a new verification code below.', 'err')
           return
         }
         if (err.code === 'ALREADY_VERIFIED') {
           clearAuthFlow()
-          setOtpError('This email is already verified. You can log in to your account now.')
+          flash('Already verified', 'This email is already verified. You can log in now.', 'info')
           return
         }
         if (err.code === 'TOO_MANY_REQUESTS') {
-          setOtpError('Too many requests. Please wait a moment and try again.')
+          flash('Too many requests', 'Please wait a moment and try again.', 'err')
           return
         }
-        setOtpError(err.message || 'Verification failed. Please try again.')
+        flash('Verification failed', err.message || 'Please try again.', 'err')
         return
       }
-      setOtpError('Could not verify your code. Please check your connection and try again.')
+      flash('Verification failed', 'Please check your connection and try again.', 'err')
     }
   }
 
   const handleResendOtp = async () => {
     if (resending || resendCooldown > 0 || !pendingEmail) return
     setResending(true)
-    setOtpError('')
-    setOtpInfo('')
+    setOtpHasError(false)
     try {
       await resendEmailOtp({ email: pendingEmail })
       setResendCooldown(60)
       setOtpDigits(['', '', '', '', '', ''])
-      setOtpInfo(`A new 6-digit verification code has been sent to ${pendingEmail}.`)
+      flash(
+        'Verification code sent',
+        `A new 6-digit verification code has been sent to ${pendingEmail}.`,
+        'ok'
+      )
       setTimeout(() => otpRefs.current[0]?.focus(), 50)
     } catch (err) {
-      if (err instanceof ApiError) {
-        setOtpError(err.message || 'Could not resend verification code. Please try again.')
-      } else {
-        setOtpError('Could not resend verification code. Please try again.')
-      }
+      const msg =
+        err instanceof ApiError
+          ? err.message || 'Could not resend verification code. Please try again.'
+          : 'Could not resend verification code. Please try again.'
+      flash('Could not resend code', msg, 'err')
     } finally {
       setResending(false)
     }
@@ -350,12 +361,11 @@ export default function RegisterPage() {
   const handleBackToRegister = () => {
     clearAuthFlow()
     setOtpDigits(['', '', '', '', '', ''])
-    setOtpError('')
-    setOtpInfo('')
+    setOtpHasError(false)
     setStatus('idle')
   }
 
-  const firstName = (name.trim() || 'Chioma').split(/\s+/)[0]
+  const firstName = (name.trim() || 'Agent').split(/\s+/)[0]
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-[#1F1F1F] flex flex-wrap">
@@ -462,41 +472,6 @@ export default function RegisterPage() {
                 </p>
               </div>
 
-              {serverError ? (
-                <div
-                  role="alert"
-                  className="flex gap-3 bg-[#FDECEA] border border-[#F1C2BC] rounded-[12px] px-3.5 py-3 animate-fds-up"
-                >
-                  <AlertCircle className="w-5 h-5 text-[#A1281C] shrink-0 mt-0.5" aria-hidden="true" />
-                  <div className="flex flex-col gap-0.5">
-                    <b className="text-[14px] text-[#A1281C]">Unable to create account</b>
-                    <span className="text-[13px] leading-[1.5] text-[#3A3A3A]">{serverError}</span>
-                  </div>
-                </div>
-              ) : null}
-
-              {banner ? (
-                <div
-                  role="alert"
-                  className="flex gap-3 bg-[#FDECEA] border border-[#F1C2BC] rounded-[12px] px-3.5 py-3 animate-fds-up"
-                >
-                  <AlertCircle className="w-5 h-5 text-[#A1281C] shrink-0 mt-0.5" aria-hidden="true" />
-                  <div className="flex flex-col gap-0.5">
-                    <b className="text-[14px] text-[#A1281C]">
-                      {banner === 'phone'
-                        ? 'This phone number is already registered'
-                        : 'This email is already registered'}
-                    </b>
-                    <span className="text-[13px] leading-[1.5] text-[#3A3A3A]">
-                      Each person can have one agent account.{' '}
-                      <Link href="/login" className="font-bold text-[#A15A20]">
-                        Log in instead
-                      </Link>
-                    </span>
-                  </div>
-                </div>
-              ) : null}
-
               {/* Full Name */}
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="name" className="text-[14px] font-semibold">
@@ -520,7 +495,7 @@ export default function RegisterPage() {
                       setName(e.target.value)
                       clearFieldError('name')
                     }}
-                    placeholder="e.g. Chioma Adeyemi"
+                    placeholder="e.g. Full Name"
                     autoComplete="name"
                     required
                     disabled={loading}
@@ -807,30 +782,6 @@ export default function RegisterPage() {
                 </p>
               </div>
 
-              {otpError ? (
-                <div
-                  role="alert"
-                  className="flex gap-3 bg-[#FDECEA] border border-[#F1C2BC] rounded-[12px] px-3.5 py-3 animate-fds-up"
-                >
-                  <AlertCircle className="w-5 h-5 text-[#A1281C] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span className="text-[13px] leading-[1.5] text-[#A1281C] font-semibold">
-                    {otpError}
-                  </span>
-                </div>
-              ) : null}
-
-              {otpInfo ? (
-                <div
-                  role="status"
-                  className="flex gap-3 bg-[#E6F4EC] border border-[#B7E1C8] rounded-[12px] px-3.5 py-3 animate-fds-up"
-                >
-                  <Check className="w-5 h-5 text-[#1E6B43] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span className="text-[13px] leading-[1.5] text-[#1E6B43] font-semibold">
-                    {otpInfo}
-                  </span>
-                </div>
-              ) : null}
-
               <div className="flex flex-col gap-2">
                 <label className="text-[14px] font-semibold text-center text-[#1F1F1F]">
                   6-digit verification code
@@ -855,7 +806,7 @@ export default function RegisterPage() {
                       className={`w-11 h-14 sm:w-12 sm:h-14 rounded-[10px] text-center font-mono-code text-[22px] font-bold border outline-none transition-shadow ${
                         verifying ? 'bg-[#F8F9FA]' : 'bg-white'
                       } ${
-                        otpError
+                        otpHasError
                           ? 'border-[#B42318] shadow-[0_0_0_3px_rgba(180,35,24,0.10)]'
                           : 'border-[#D2D5DA] focus:border-[#A15A20] focus:shadow-[0_0_0_3px_rgba(161,90,32,0.12)]'
                       }`}

@@ -22,8 +22,6 @@ function parseRefDate(dateStr: string): Date {
   return new Date(Number(y), MONTH_IDX[m] ?? 0, Number(d))
 }
 
-const TODAY = new Date(2026, 10, 17)
-
 export async function GET(request: NextRequest) {
   const state = readPortalState()
   const live = await loadLiveAgentData(request)
@@ -36,7 +34,7 @@ export async function GET(request: NextRequest) {
   const pageSize = Math.min(50, Math.max(1, Number(sp.get('pageSize') || 10)))
 
   const sourceList = live ? live.referrals : state.referrals
-  const referenceNow = live ? new Date() : TODAY
+  const referenceNow = new Date()
 
   let list = sourceList.filter(
     (r) => tab === 'all' || (tab === 'online' ? r.ch === 'Online' : r.ch === 'Walk-in')
@@ -74,9 +72,9 @@ export async function GET(request: NextRequest) {
           walkin: live.performance.walkin,
         }
       : {
-          all: 128,
-          online: 84,
-          walkin: 44,
+          all: sourceList.length,
+          online: sourceList.filter((r) => r.ch === 'Online').length,
+          walkin: sourceList.filter((r) => r.ch === 'Walk-in').length,
         },
   })
 }

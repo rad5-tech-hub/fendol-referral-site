@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Download, X } from 'lucide-react'
 import { getAgentPayments, type PaymentsResponse } from '@/api/portal'
 import { useAgentSession } from '@/context/AgentSessionContext'
-import { SAMPLE_WITHDRAWALS, type WithdrawalRecord } from '@/lib/fendol-data'
+import type { WithdrawalRecord } from '@/lib/fendol-data'
 import { formatNgn } from '@/lib/validation'
 import { StatusBadge } from '@/components/StatusBadge'
 
@@ -23,15 +23,15 @@ export default function AgentPaymentsPage() {
     return () => controller.abort()
   }, [filter])
 
-  const rows = data?.items ?? SAMPLE_WITHDRAWALS
+  const rows = data?.items ?? []
   const account = data?.payoutAccount ?? payoutAccount
   const summary = data?.summary ?? {
-    paidTotal: 120250,
-    paidCount: 5,
-    latestPaidAmount: 38450,
-    latestPaidNote: 'Fri 6 Nov 2026 · TRF-2611-88231',
-    rejectedCount: 1,
-    rejectedTotal: 15000,
+    paidTotal: 0,
+    paidCount: 0,
+    latestPaidAmount: 0,
+    latestPaidNote: 'No payouts yet',
+    rejectedCount: 0,
+    rejectedTotal: 0,
   }
   const includedCommissions = selected ? data?.commissionsByWithdrawal[selected.ref] ?? [] : []
 
@@ -69,8 +69,10 @@ export default function AgentPaymentsPage() {
           },
           {
             label: 'Payout account',
-            value: account.bankName,
-            ctx: `Account ${account.accountNumberMasked} · ${account.status}`,
+            value: account.bankName || 'Not added',
+            ctx: account.bankName
+              ? `Account ${account.accountNumberMasked} · ${account.status}`
+              : 'Add bank details in Settings',
           },
           {
             label: 'Rejected requests',
