@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { AlertCircle, Check, ChevronLeft, Eye, EyeOff, Loader2, Mail } from 'lucide-react'
 import { forgotPassword, login } from '@/api/auth'
+import { savePendingOtpVerification } from '@/api/authFlow'
 import { ApiError, saveAuthSession } from '@/api/client'
 import { useAgentSession } from '@/context/AgentSessionContext'
 import { DEFAULT_AGENT } from '@/lib/fendol-data'
@@ -32,6 +33,7 @@ function LoginContent() {
   const [remember, setRemember] = useState(false)
   const [errs, setErrs] = useState<{ id?: string; pw?: string }>({})
   const [badLogin, setBadLogin] = useState(false)
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   // Recovery state
@@ -67,6 +69,7 @@ function LoginContent() {
     setBusy(true)
     setErrs({})
     setBadLogin(false)
+    setUnverifiedEmail(null)
 
     try {
       await login({ email: v, password: pw })
@@ -75,6 +78,17 @@ function LoginContent() {
       setMode('signedin')
       setPw('')
     } catch (err) {
+      if (
+        err instanceof ApiError &&
+        (err.status === 403 ||
+          err.code === 'EMAIL_NOT_VERIFIED' ||
+          /verif/i.test(err.message))
+      ) {
+        setBusy(false)
+        setUnverifiedEmail(isValidEmail(v) ? v.toLowerCase() : '')
+        setPw('')
+        return
+      }
       if (err instanceof ApiError && err.code === 'INVALID_CREDENTIALS') {
         setBusy(false)
         setBadLogin(true)
@@ -185,6 +199,34 @@ function LoginContent() {
                   Log in with your email address or phone number.
                 </p>
               </div>
+
+              {unverifiedEmail !== null ? (
+                <div
+                  role="alert"
+                  className="flex gap-3 bg-[#FCF6F1] border border-[#E0AE86] rounded-[12px] px-3.5 py-3 animate-fds-up"
+                >
+                  <Mail className="w-5 h-5 text-[#A15A20] shrink-0 mt-0.5" />
+                  <div className="flex flex-col gap-1.5">
+                    <b className="text-[14px] text-[#512728]">Email not verified yet</b>
+                    <span className="text-[13px] leading-[1.5] text-[#3A3A3A]">
+                      Please verify your email address with the 6-digit code we sent you before
+                      logging in.
+                    </span>
+                    {unverifiedEmail ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          savePendingOtpVerification(unverifiedEmail)
+                          router.push('/register')
+                        }}
+                        className="self-start border-0 bg-transparent p-0 text-[13px] font-bold text-[#A15A20] hover:text-[#84481A] underline cursor-pointer"
+                      >
+                        Enter verification code →
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
 
               {badLogin ? (
                 <div
